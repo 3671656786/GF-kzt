@@ -1309,7 +1309,8 @@ function aggregateUsageMaps(entries) {
   const userMap = /* @__PURE__ */ new Map();
   const nick = {};
   for (const e of entries) {
-    if (!resolveEntryRankable(e)) continue;
+    // 「使用排行」按文档口径统计完整入站消息，不能只算带 @ 的消息。
+    // 全量消息模式下 GROUP_MESSAGE_CREATE 没有 @ 标记，旧口径会把它们全过滤掉导致排行空。
     if (e.direction === "out" || e.eventType === "BOT_MESSAGE_CREATE") continue;
     if (e.scope === "group" && e.groupId) {
       groupMap.set(e.groupId, (groupMap.get(e.groupId) || 0) + 1);
