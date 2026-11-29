@@ -723,7 +723,9 @@ function tn({
     Y.current = window.requestAnimationFrame(b), X.current = window.setTimeout(() => {
       ze.current = !0, fe.current = !0;
       const v = Z.current;
-      pe(), v?.msgId && 设消息菜单({ x, y, msg: v });
+      pe();
+      // 机器人消息可能没有 msgId，但只要能唤出菜单就应显示（撤回按钮自己会禁用）
+      if (v) 设消息菜单({ x, y, msg: v });
     }, 6e2);
   }, ge = () => {
     pe();
