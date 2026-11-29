@@ -2229,6 +2229,38 @@ function registerGfWebui(ctx) {
   configureSharpRuntimePaths(sharpDepsPaths(ctx));
   注册认证路由(ctx, router);
   // 其余全部路由都要求登录（宿主自身的登录是另一层，这里不依赖）
+  // 图片缩略：不要求控制台登录态（<img> 带不了 header），靠严格域名白名单防 SSRF
+  if (router.get) {
+    router.get(wrapPath("/media/thumb"), async (req, res) => {
+      const 原 = String(req.query?.url || "").trim();
+      let u;
+      try { u = new URL(原); } catch { res.status(400).json({ code: -1, message: "bad url" }); return; }
+      if (u.protocol !== "https:" && u.protocol !== "http:") { res.status(400).json({ code: -1, message: "bad scheme" }); return; }
+      const 主机 = u.hostname.toLowerCase();
+      const 允许 = 主机 === "qq.com" || 主机.endsWith(".qq.com") || 主机 === "qlogo.cn" || 主机.endsWith(".qlogo.cn");
+      if (!允许) { res.status(403).json({ code: -1, message: "host not allowed" }); return; }
+      try {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 12000);
+        const r = await fetch(原, { signal: ctl.signal, headers: { "User-Agent": "kzt-thumb" } });
+        clearTimeout(timer);
+        if (!r.ok) { res.status(502).json({ code: -1, message: "image fetch failed" }); return; }
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (buf.length > 8 * 1024 * 1024) { res.status(413).json({ code: -1, message: "too large" }); return; }
+        try {
+          const sharp = await loadSharp();
+          const out = await sharp(buf).rotate().resize({ width: 420, withoutEnlargement: true }).webp({ quality: 72 }).toBuffer();
+          res.setHeader("Content-Type", "image/webp");
+          res.setHeader("Cache-Control", "public, max-age=86400");
+          res.end(out);
+        } catch {
+          res.status(302).setHeader("Location", 原).end();
+        }
+      } catch {
+        res.status(502).json({ code: -1, message: "thumb failed" });
+      }
+    });
+  }
   const base = 加登录校验(ctx, router);
   if (base.static) {
     base.static(wrapPath("/static"), "webui");
