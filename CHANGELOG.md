@@ -2,6 +2,11 @@
 
 本插件遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布包见 [Releases](https://github.com/3671656786/GF-kzt/releases)。
 
+## v1.8.3
+
+- 修复多机器人同时运行时消息串台：所有机器人共用 `log/gf/*.jsonl`，现在每条日志写入 `botKey` / `appId`，查看消息、会话列表、仪表盘、排行和撤回都只读取当前机器人的记录。
+- 旧日志没有机器人标记：多机器人时跳过无法归属的旧记录，避免继续串台；只有一个机器人时仍兼容显示旧日志。
+
 ## v1.8.2
 
 - 修复右键/长按菜单“有 DOM 但看不到”：菜单 portal 到 body 后 CSS 仍是 `.kzt-admin .im-ctx-menu` 作用域，样式没生效；已改为全局菜单样式。

@@ -1200,6 +1200,8 @@ async function recordInboundMessage(ctx, event) {
   writeLogEntry(ctx, {
     ts: now.toISOString(),
     time: now.getTime(),
+    botKey: 取机器人键(ctx),
+    appId: resolveAppId$1(ctx),
     scope,
     eventType,
     userId,
@@ -1237,6 +1239,7 @@ function markMessageRecalled(ctx, msgId, opts) {
         try {
           const row = JSON.parse(line);
           if (String(row.msgId || "").trim() !== id) return line;
+          if (!属于当前机器人(ctx, row)) return line;
           if (String(row.content || "").includes("[已撤回]")) return line;
           row.content = `[已撤回] ${String(row.content || "").trim()}`.trim();
           fileChanged = true;
@@ -1267,6 +1270,8 @@ function recordOutboundMessage(ctx, 发送目标, content, apiResult, keyboard) 
   writeLogEntry(ctx, {
     ts: now.toISOString(),
     time: now.getTime(),
+    botKey: 取机器人键(ctx),
+    appId: resolveAppId$1(ctx),
     scope: isGroup ? "group" : "private",
     eventType: "BOT_MESSAGE_CREATE",
     userId: isGroup ? "bot" : peerId,
@@ -1299,7 +1304,9 @@ function loadDayEntries(ctx, ymd, scope = "all") {
   const scopes = scope === "all" ? ["group", "private"] : [scope];
   const list = [];
   for (const s of scopes) {
-    list.push(...readJsonlFile(dayFile(root, s, ymd)));
+    for (const e of readJsonlFile(dayFile(root, s, ymd))) {
+      if (属于当前机器人(ctx, e)) list.push(e);
+    }
   }
   list.sort((a, b) => (a.time || 0) - (b.time || 0));
   return list;
@@ -1513,6 +1520,42 @@ function 写设置(ctx, patch) {
   writeJsonFile$1(设置文件路径(ctx), next);
   return next;
 }
+/**
+ * 多个机器人共用同一份 log/gf/*.jsonl，必须按机器人隔离。
+ * 旧日志没有 botKey：多机器人时无法归属，宁可不显示；只有一个机器人时才兼容旧日志。
+ */
+const 机器人键缓存 = /* @__PURE__ */ new Map();
+export function 清空机器人键缓存() {
+  机器人键缓存.clear();
+}
+function 取机器人键(ctx) {
+  const root = String(ctx.frameworkEnv?.projectRoot || "").trim();
+  const connId = String(ctx.connectionId || ctx.frameworkEnv?.connectionId || "").trim();
+  const key = `${root}|${connId}`;
+  if (机器人键缓存.has(key)) return 机器人键缓存.get(key);
+  const app = resolveAppId$1(ctx);
+  const 键 = String(app || connId || "default").trim();
+  机器人键缓存.set(key, 键);
+  return 键;
+}
+function QQ机器人数量(ctx) {
+  const root = String(ctx.frameworkEnv?.projectRoot || "").trim();
+  if (!root) return 1;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(root, "data", "connections.json"), "utf8"));
+    const list = Array.isArray(raw.connections) ? raw.connections : [];
+    const n = list.filter((c) => (c.type ?? "") === "qq_official" && c.enable !== false).length;
+    return n || 1;
+  } catch {
+    return 1;
+  }
+}
+function 属于当前机器人(ctx, e) {
+  const 标记 = String(e.botKey || e.appId || "").trim();
+  if (!标记) return QQ机器人数量(ctx) <= 1;
+  return 标记 === 取机器人键(ctx);
+}
+
 function resolveAppId$1(ctx) {
   const root = String(ctx.frameworkEnv?.projectRoot || "").trim();
   if (!root) return "";
@@ -1630,6 +1673,9 @@ ${s.scope}`.toLowerCase().includes(q)
     return (b.lastTime || 0) - (a.lastTime || 0);
   });
   return { sessions, botAppId: appId };
+}
+export function 读机器人消息(ctx, scope, id, opts) {
+  return listChatMessages(ctx, scope, id, opts);
 }
 function listChatMessages(ctx, scope, id, opts) {
   const peerId = String(id || "").trim();
@@ -2347,7 +2393,7 @@ function registerGfWebui(ctx) {
         res.status(400).json({ code: -1, message: "缺少 scope / id" });
         return;
       }
-      const data = listChatMessages(ctx, scope, id, {
+      const data = 读机器人消息(ctx, scope, id, {
         days: Number(req.query?.days) || 30,
         limit: Number(req.query?.limit) || 100,
         offset: Number(req.query?.offset) || 0
