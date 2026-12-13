@@ -2,6 +2,13 @@
 
 本插件遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布包见 [Releases](https://github.com/3671656786/GF-kzt/releases)。
 
+## v1.8.4
+
+- 跨平台统一：磁盘路径全部走 `node:path`，虚拟模块路径走 `统一相对路径()` 恒为 `/`；日志与展示文本统一 LF（`规范换行()`）。
+- 移除 Sharp 安装链路（npm.cmd / taskkill / rm -rf 等平台耦合），只保留宿主 Sharp 检测与可选缩略渲染；插件不再声明 sharp 依赖，避免 Ubuntu 上触发原生编译。
+- 自动更新继续使用 zip 正斜杠路径解析、绝对路径/盘符/`..` 校验、`os.tmpdir()` 备份，Windows 与 Ubuntu 22 行为一致。
+- 文档新增 Windows / Ubuntu 22 部署验证清单。
+
 ## v1.8.3
 
 - 修复多机器人同时运行时消息串台：所有机器人共用 `log/gf/*.jsonl`，现在每条日志写入 `botKey` / `appId`，查看消息、会话列表、仪表盘、排行和撤回都只读取当前机器人的记录。
