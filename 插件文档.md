@@ -1,6 +1,6 @@
 # kzt · QQ 官方机器人网页控制台
 
-![版本](https://img.shields.io/badge/version-1.8.3-blue.svg)
+![版本](https://img.shields.io/badge/version-1.8.4-blue.svg)
 ![框架](https://img.shields.io/badge/框架-咔咔珂%20kakake-0f766e.svg)
 ![平台](https://img.shields.io/badge/platform-QQ%20Official%20Bot-green.svg)
 ![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)
@@ -196,7 +196,6 @@ git clone https://github.com/3671656786/GF-kzt.git kakake/plugins/GF-kzt
 | POST | `/kzt/update/install` | 安装更新（`{version?,source?}`；成功后延迟重载） |
 | POST | `/kzt/update/source` | 保存下载源偏好（`{source}`） |
 | GET | `/kzt/sharp-deps/status` | Sharp 依赖状态 |
-| POST | `/kzt/sharp-deps/install` | 触发安装 |
 
 `send-media` 也可以直接传公网 `url`（`file_data` 与 `url` 二选一）。失败时统一返回 `{ code: -1, message: "…" }`，前端会直接把 `message` 展示出来。
 
@@ -208,6 +207,22 @@ git clone https://github.com/3671656786/GF-kzt.git kakake/plugins/GF-kzt
 - `webui/remote.js`：控制台前端（React 远程模块，`kind: module`），内含登录页、仪表盘、排行、消息、设置四个页面。
 - `webui/static/`：静态资源目录。
 
+
+## 🌍 跨平台运行约定（Windows / Ubuntu 22）
+
+- **路径**：磁盘路径全部走 `node:path`，日志在 `<项目根>/log/gf/{group,private}/`，数据走 `ctx.dataPath`；模块 ID / URL 片段走 `统一相对路径()`，恒为 `/`，不依赖宿主 OS。
+- **换行**：日志与展示文本统一用 LF（`规范换行()` 把 CRLF / CR 归一为 `
+`）；读取兼容 CRLF。
+- **Sharp**：插件不再执行 `npm install` / `npm.cmd` / `taskkill` / `rm -rf`，安装完全交给宿主。插件只检测宿主 Sharp；可用时消息图片走缩略代理，不可用时回退原图。插件自身不再声明 `sharp` 依赖，避免 Ubuntu 上触发原生模块编译。
+- **权限**：解压安装只写普通文件（0644 由 umask 决定），不依赖可执行位；若宿主 Sharp 原生二进制权限不正确，请在宿主侧修复。
+- **环境变量**：不读取 `USERPROFILE` / `APPDATA` 等 Windows 专属变量；只使用宿主传入的 `ctx.frameworkEnv.projectRoot` / `ctx.dataPath` / `ctx.pluginPath`。
+- **自动更新**：zip 内路径统一按 `/` 解析并做 `..` / 绝对路径 / 盘符校验；备份用 `os.tmpdir()` 与 `path.sep`，两端一致。
+
+### 部署后验证清单
+
+- **Ubuntu 22**：Node ≥20；确认 `ctx.dataPath` 目录可写；`log/gf/` 可写；宿主 Sharp 可用（系统设置显示“已就绪”）；在线更新后重载正常；多机器人消息按 AppID 隔离。
+- **Windows**：同样确认 Node ≥20、数据目录可写；无需 npm / cmd；消息列表右键与手机长按菜单正常；路径中带空格或中文也能正常读写。
+- **两端共同**：发送/撤回、Markdown 渲染、图片缩略与原图放大、分页加载、排行榜与仪表盘统计、多机器人隔离、自动更新进度与签名校验。
 ## 🔄 更新记录
 
 见 [CHANGELOG.md](CHANGELOG.md)。所有发布包都在 [Releases](https://github.com/3671656786/GF-kzt/releases)，

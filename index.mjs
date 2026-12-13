@@ -4,7 +4,7 @@
  * 这里只保留三件事：
  *   1. 把入站消息写进 log/gf/ 日志（控制台的数据源）
  *   2. 读写控制台用到的数据：昵称记录、会话置顶
- *   3. 注册后台路由与 React 页面；外加 Sharp 运行时依赖的检测 / 安装
+ *   3. 注册后台路由与 React 页面；Sharp 只检测、安装交给宿主（跨平台一致）
  *
  * 不响应任何聊天指令，也不再有任何游戏 / 签到 / 运势 / 音乐功能。
  */
@@ -12,7 +12,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
-import { spawn } from 'node:child_process';
 import { pathToFileURL as pathToFileURL$1 } from 'node:url';
 import {
   仓库 as 更新仓库,
@@ -35,8 +34,16 @@ import {
   执行更新
 } from "./lib/update.mjs";
 
+/** 日志与展示统一用 LF；读取时兼容 CRLF/CR，避免 Windows/Ubuntu 行为差异。 */
+export function 规范换行(v) {
+  return String(v ?? "").replace(/\r\n?/g, "\n");
+}
+/** 虚拟路径（模块 ID / URL 片段）统一用 POSIX 分隔符，不受宿主 OS 影响。 */
+export function 统一相对路径(...parts) {
+  return parts.map((x) => String(x ?? "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "")).filter(Boolean).join("/");
+}
 function 清理文本(v) {
-  return String(v ?? "").trim();
+  return 规范换行(v).trim();
 }
 /**
  * 取出纯文本，但**保留换行**——消息的多行排版全靠它，压成一行就没法渲染了。
@@ -321,31 +328,18 @@ async function upload(input) {
   return fail(errors.join(" | ") || "全部图床上传失败");
 }
 
-// ===== Sharp 运行时依赖：检测 / 安装 / 进度，供控制台「系统设置」使用 =====
+// ===== Sharp：只做检测；安装交给宿主，避免 npm/cmd/taskkill 等平台耦合 =====
 const SHARP_RUNTIME_DEPS_DIR = "runtime-deps";
 let sharpModule = null;
 let searchPaths = [];
-let sharpInstallPromise = null;
-let activeNpmInstallChild = null;
-const activeNpmInstallTimers = {
-  tick: null,
-  timer: null
-};
-const sharpInstallState = {
-  phase: "idle",
-  detail: "",
-  error: "",
-  startedAt: 0,
-  percent: 0,
-  logPath: ""
-};
 function resolveSharpRuntimeDepsDir(dataDir) {
-  return path.join(path.resolve(String(dataDir || "").trim()), SHARP_RUNTIME_DEPS_DIR);
+  const base = String(dataDir || "").trim();
+  return path.join(path.resolve(base || "."), SHARP_RUNTIME_DEPS_DIR);
 }
 function resolveSharpInstallDir(paths) {
   const dataDir = String(paths.dataDir || "").trim();
   if (dataDir) return resolveSharpRuntimeDepsDir(dataDir);
-  return path.resolve(String(paths.pluginDir || "").trim());
+  return path.resolve(String(paths.pluginDir || "").trim() || ".");
 }
 function configureSharpRuntimePaths(paths) {
   const dataDir = String(paths.dataDir || "").trim();
@@ -399,14 +393,10 @@ async function probeSharpAvailable(timeoutMs = 8e3) {
     return await Promise.race([
       (async () => {
         const sharp = await loadSharp();
-        await sharp({
-          create: { width: 2, height: 2, channels: 3, background: "#000" }
-        }).png().toBuffer();
+        await sharp({ create: { width: 2, height: 2, channels: 3, background: "#000" } }).png().toBuffer();
         return true;
       })(),
-      new Promise((resolve) => {
-        setTimeout(() => resolve(false), timeoutMs);
-      })
+      new Promise((resolve) => setTimeout(() => resolve(false), timeoutMs))
     ]);
   } catch {
     return false;
@@ -422,40 +412,12 @@ function isSharpPackagePresent(paths) {
     if (dir && isSharpPackagePresentAt(dir)) return true;
   }
   const pluginDir = String(paths.pluginDir || "").trim();
-  if (pluginDir && isSharpPackagePresentAt(pluginDir)) return true;
-  return false;
-}
-function ensureSharpRuntimePackage(paths, logger) {
-  const installDir = resolveSharpInstallDir(paths);
-  fs.mkdirSync(installDir, { recursive: true });
-  const pkgPath = path.join(installDir, "package.json");
-  if (fileExists(pkgPath)) return installDir;
-  const pluginPkgPath = path.join(String(paths.pluginDir || "").trim(), "package.json");
-  let sharpRange = "^0.34.3";
-  try {
-    if (fileExists(pluginPkgPath)) {
-      const pluginPkg = JSON.parse(fs.readFileSync(pluginPkgPath, "utf-8"));
-      if (pluginPkg?.dependencies?.sharp) sharpRange = pluginPkg.dependencies.sharp;
-    }
-  } catch (e) {
-    logger?.warn?.("[依赖] 读取插件 package.json 失败，使用默认 sharp 版本", e);
-  }
-  const runtimePkg = {
-    name: "gf-mk-sharp-runtime-deps",
-    private: true,
-    type: "module",
-    dependencies: {
-      sharp: sharpRange
-    }
-  };
-  fs.writeFileSync(pkgPath, JSON.stringify(runtimePkg, null, 2), "utf-8");
-  logger?.info?.(`[依赖] 已写入 ${pkgPath}`);
-  return installDir;
+  return !!pluginDir && isSharpPackagePresentAt(pluginDir);
 }
 function detectLinuxLibc() {
   if (process.platform !== "linux") return "";
-  if (fileExists("/lib/ld-musl-x86_64.so.1") || fileExists("/lib/ld-musl-aarch64.so.1") || fileExists("/lib/ld-musl-armhf.so.1")) {
-    return "musl";
+  for (const f of ["/lib/ld-musl-x86_64.so.1", "/lib/ld-musl-aarch64.so.1", "/lib/ld-musl-armhf.so.1"]) {
+    if (fileExists(f)) return "musl";
   }
   return "glibc";
 }
@@ -464,327 +426,39 @@ function buildPlatformLabel() {
   const base = `${os.platform()}-${os.arch()}`;
   return libc ? `${base} (${libc})` : base;
 }
-function buildManualInstallHint(installDir, paths) {
-  const dir = path.resolve(String(installDir || "").trim() || ".");
-  const platform = buildPlatformLabel();
-  const dataHint = paths.dataDir ? `（咔咔珂请装到 data 目录下的 ${SHARP_RUNTIME_DEPS_DIR}，勿在 plugins 目录 npm install）` : "";
-  return [
-    `平台: ${platform} · Node ${process.version}${dataHint}`,
-    "SSH 手动安装：",
-    `cd "${dir}"`,
-    "rm -rf node_modules/sharp node_modules/@img",
-    "npm config set registry https://registry.npmmirror.com   # 国内建议",
-    "npm install --omit=dev --no-audit --no-fund",
-    `日志: ${path.join(dir, "sharp-install.log")}`
-  ].join("\n");
-}
-function isSharpInstallRunning() {
-  return sharpInstallPromise != null || sharpInstallState.phase === "running";
-}
-async function probeSharpSafe(timeoutMs = 8e3) {
-  if (isSharpInstallRunning()) return false;
-  return probeSharpAvailable(timeoutMs);
-}
-function clearNpmInstallTimers() {
-  if (activeNpmInstallTimers.tick) {
-    clearInterval(activeNpmInstallTimers.tick);
-    activeNpmInstallTimers.tick = null;
-  }
-  if (activeNpmInstallTimers.timer) {
-    clearTimeout(activeNpmInstallTimers.timer);
-    activeNpmInstallTimers.timer = null;
-  }
-}
-function killNpmInstallChild(logger) {
-  const child = activeNpmInstallChild;
-  if (!child) return;
-  activeNpmInstallChild = null;
-  try {
-    if (process.platform === "win32" && child.pid) {
-      spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
-        shell: true,
-        stdio: "ignore"
-      });
-    } else {
-      child.kill("SIGKILL");
-    }
-  } catch (e) {
-    logger?.warn?.("[依赖] 终止 npm install 进程失败:", e);
-  }
-}
-function cancelSharpDependencyInstall(logger) {
-  clearNpmInstallTimers();
-  killNpmInstallChild(logger);
-  sharpInstallPromise = null;
-  sharpInstallState.phase = "idle";
-  sharpInstallState.detail = "";
-  sharpInstallState.error = "";
-  sharpInstallState.percent = 0;
-  sharpInstallState.startedAt = 0;
-  sharpInstallState.logPath = "";
-  resetSharpModuleCache();
-  logger?.info?.("[依赖] Sharp 安装任务已取消（插件停用）");
-}
-function setInstallProgress(phase, detail, percent, error = "") {
-  sharpInstallState.phase = phase;
-  sharpInstallState.detail = detail;
-  sharpInstallState.percent = Math.max(0, Math.min(100, percent));
-  sharpInstallState.error = error;
-  if (phase === "running" && !sharpInstallState.startedAt) {
-    sharpInstallState.startedAt = Date.now();
-  }
-}
-function findNpmCliJs() {
-  const nodeDir = path.dirname(process.execPath);
-  const guesses = [
-    path.join(nodeDir, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
-    path.join(nodeDir, "..", "libexec", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
-    path.join(nodeDir, "node_modules", "npm", "bin", "npm-cli.js")
+/** 跨平台提示：不猜 shell，不拼平台专属命令；安装统一交给宿主。 */
+function buildSharpGuide(paths) {
+  const lines = [
+    `平台: ${buildPlatformLabel()} · Node ${process.version}`,
+    "Sharp 由宿主统一提供；若检测未就绪，请到宿主的依赖管理界面安装。",
+    "本插件不再执行 npm / cmd / taskkill，Windows 与 Ubuntu 使用同一套加载逻辑。"
   ];
-  for (const g of guesses) {
-    if (fileExists(g)) return g;
-  }
-  return null;
-}
-function resolveNpmSpawn(installArgs) {
-  const baseOptions = {
-    stdio: ["ignore", "pipe", "pipe"],
-    env: {
-      ...process.env,
-      npm_config_fund: "false",
-      npm_config_audit: "false",
-      npm_config_fetch_timeout: "600000",
-      npm_config_progress: "true"
-    }
-  };
-  if (process.platform === "win32") {
-    return {
-      command: "npm.cmd",
-      args: installArgs,
-      options: { ...baseOptions, shell: true }
-    };
-  }
-  const npmCli = findNpmCliJs();
-  if (npmCli) {
-    return {
-      command: process.execPath,
-      args: [npmCli, ...installArgs],
-      options: baseOptions
-    };
-  }
-  const localNpm = path.join(path.dirname(process.execPath), "npm");
-  if (fileExists(localNpm)) {
-    return { command: localNpm, args: installArgs, options: baseOptions };
-  }
-  return { command: "npm", args: installArgs, options: baseOptions };
-}
-function appendInstallLog(logPath, chunk) {
-  if (!logPath || !chunk) return;
-  try {
-    fs.appendFileSync(logPath, chunk, "utf-8");
-  } catch {
-  }
-}
-function cleanBrokenSharpArtifacts(installDir, logger) {
-  const nm = path.join(path.resolve(installDir), "node_modules");
-  for (const name of ["sharp", "@img"]) {
-    const target = path.join(nm, name);
-    if (!fileExists(target)) continue;
-    try {
-      fs.rmSync(target, { recursive: true, force: true });
-      logger?.info?.(`[依赖] 已清理: ${target}`);
-    } catch (e) {
-      logger?.warn?.(`[依赖] 清理 ${target} 失败:`, e);
-    }
-  }
-}
-function runNpmInstall(installDir, timeoutMs, logger, onProgress) {
-  return new Promise((resolve) => {
-    const cwd = path.resolve(installDir);
-    const pkgPath = path.join(cwd, "package.json");
-    if (!fileExists(pkgPath)) {
-      resolve({ ok: false, message: "package.json 不存在" });
-      return;
-    }
-    const logPath = path.join(cwd, "sharp-install.log");
-    sharpInstallState.logPath = logPath;
-    try {
-      fs.writeFileSync(
-        logPath,
-        `[${(/* @__PURE__ */ new Date()).toISOString()}] Sharp install · ${buildPlatformLabel()} · cwd=${cwd}
-`,
-        "utf-8"
-      );
-    } catch {
-    }
-    const installArgs = ["install", "--omit=dev", "--no-audit", "--no-fund", "--loglevel=warn"];
-    const spawnSpec = resolveNpmSpawn(installArgs);
-    onProgress?.("正在执行 npm install…", 15);
-    logger?.info?.(
-      `[依赖] 正在 ${cwd} 执行 npm install（${spawnSpec.command} ${spawnSpec.args.join(" ")}）…`
-    );
-    const child = spawn(spawnSpec.command, spawnSpec.args, { ...spawnSpec.options, cwd });
-    activeNpmInstallChild = child;
-    let stderr = "";
-    let stdout = "";
-    const started = Date.now();
-    clearNpmInstallTimers();
-    activeNpmInstallTimers.tick = setInterval(() => {
-      const elapsed = Date.now() - started;
-      onProgress?.(
-        "正在下载 Sharp 原生包（装到 data/runtime-deps，避免插件热重载）…",
-        Math.min(88, 15 + Math.floor(elapsed / 4e3))
-      );
-    }, 2e3);
-    activeNpmInstallTimers.timer = setTimeout(() => {
-      clearNpmInstallTimers();
-      killNpmInstallChild(logger);
-      appendInstallLog(logPath, `
-[timeout] exceeded ${timeoutMs}ms
-`);
-      resolve({
-        ok: false,
-        message: "npm install 超时，请 SSH 手动安装（见 sharp-install.log）"
-      });
-    }, timeoutMs);
-    const finish = (result) => {
-      clearNpmInstallTimers();
-      if (activeNpmInstallChild === child) activeNpmInstallChild = null;
-      appendInstallLog(logPath, `
-[result] ${result.ok ? "ok" : "fail"}: ${result.message}
-`);
-      if (result.ok) {
-        logger?.info?.("[依赖] npm install 完成");
-      } else {
-        logger?.warn?.(`[依赖] npm install 失败: ${result.message}`);
-      }
-      resolve(result);
-    };
-    child.stdout?.on("data", (chunk) => {
-      const text = String(chunk || "");
-      stdout += text;
-      appendInstallLog(logPath, text);
-    });
-    child.stderr?.on("data", (chunk) => {
-      const text = String(chunk || "");
-      stderr += text;
-      appendInstallLog(logPath, text);
-    });
-    child.on("error", (err) => {
-      const msg = err?.message || String(err);
-      finish({
-        ok: false,
-        message: msg.includes("ENOENT") ? `${msg}（未找到 npm，请 SSH 手动安装）` : msg
-      });
-    });
-    child.on("close", (code) => {
-      if (code === 0) {
-        onProgress?.("依赖下载完成，正在验证 Sharp…", 92);
-        finish({ ok: true, message: "ok" });
-        return;
-      }
-      const tail = (stderr || stdout).trim().split(/\r?\n/).slice(-8).join(" ");
-      finish({ ok: false, message: tail || `npm install 退出码 ${code ?? "unknown"}` });
-    });
-  });
-}
-async function installSharpOnce(paths, logger) {
-  setInstallProgress("running", "准备安装…", 5);
-  resetSharpModuleCache();
-  const installDir = ensureSharpRuntimePackage(paths, logger);
-  if (!installDir || !fileExists(path.join(installDir, "package.json"))) {
-    setInstallProgress("failed", "无法创建 runtime-deps", 0, "无法创建安装目录");
-    return false;
-  }
-  setInstallProgress("running", "清理旧 Sharp 原生包…", 10);
-  cleanBrokenSharpArtifacts(installDir, logger);
-  const result = await runNpmInstall(installDir, 6e5, logger, (detail, percent) => {
-    setInstallProgress("running", detail, percent);
-  });
-  resetSharpModuleCache();
-  if (!result.ok) {
-    setInstallProgress(
-      "failed",
-      result.message,
-      0,
-      `${result.message}
-${buildManualInstallHint(installDir, paths)}`
-    );
-    return false;
-  }
-  setInstallProgress("running", "验证 Sharp 模块…", 95);
-  if (await probeSharpAvailable(15e3)) {
-    setInstallProgress("success", "Sharp 已安装并可用", 100);
-    logger?.info?.(`[依赖] Sharp 已就绪: ${installDir}`);
-    return true;
-  }
-  const msg = [
-    `npm 已完成但 Sharp 仍无法加载（${buildPlatformLabel()}）`,
-    buildManualInstallHint(installDir, paths)
-  ].join("\n");
-  setInstallProgress("failed", "Sharp 验证失败", 0, msg);
-  logger?.warn?.(`[依赖] ${msg}`);
-  return false;
+  if (paths.dataDir) lines.push(`当前数据目录: ${paths.dataDir}`);
+  return lines.join("\n");
 }
 async function getSharpDependencyStatus(paths) {
-  const installDir = resolveSharpInstallDir(paths);
-  const pluginDir = path.resolve(String(paths.pluginDir || "").trim());
-  const dataDir = String(paths.dataDir || "").trim();
-  const installing = isSharpInstallRunning();
+  const available = await probeSharpAvailable();
   const packagePresent = isSharpPackagePresent(paths);
   const platform = buildPlatformLabel();
-  const manualHint = buildManualInstallHint(installDir, paths);
-  const logPath = sharpInstallState.logPath || path.join(installDir, "sharp-install.log");
-  const available = installing ? false : await probeSharpSafe();
-  let message = "";
-  if (installing) {
-    message = sharpInstallState.detail || "正在安装中…";
-  } else if (available) {
-    message = `Sharp 已就绪（${platform}）`;
-  } else if (sharpInstallState.phase === "failed" && sharpInstallState.error) {
-    message = sharpInstallState.error;
-  } else if (packagePresent) {
-    message = `检测到 sharp 包但无法加载（${platform}），请重新安装`;
-  } else {
-    message = `未安装 Sharp（${platform}），将安装到 data/${SHARP_RUNTIME_DEPS_DIR}`;
-  }
+  const message = available
+    ? `Sharp 已就绪（${platform}）`
+    : `未检测到 Sharp（${platform}），请到宿主依赖管理安装`;
   return {
     available,
     packagePresent,
-    installing,
+    installing: false,
     platform,
     libc: detectLinuxLibc(),
-    installDir,
-    pluginDir,
-    dataDir,
+    installDir: resolveSharpInstallDir(paths),
+    pluginDir: path.resolve(String(paths.pluginDir || "").trim() || "."),
+    dataDir: String(paths.dataDir || "").trim(),
     message,
-    phase: installing ? "running" : sharpInstallState.phase,
-    detail: sharpInstallState.detail,
-    percent: sharpInstallState.percent,
-    logPath,
-    manualHint
+    phase: available ? "success" : "idle",
+    detail: "",
+    percent: available ? 100 : 0,
+    logPath: "",
+    manualHint: buildSharpGuide(paths)
   };
-}
-async function triggerSharpDependencyInstall(paths, logger) {
-  if (!isSharpInstallRunning() && await probeSharpSafe()) {
-    setInstallProgress("success", "Sharp 已就绪", 100);
-    return { accepted: false, message: "Sharp 已就绪，无需重复安装" };
-  }
-  if (sharpInstallPromise) {
-    return { accepted: true, message: "安装已在进行中" };
-  }
-  sharpInstallState.startedAt = Date.now();
-  sharpInstallState.error = "";
-  setInstallProgress("running", "已开始安装…", 8);
-  sharpInstallPromise = installSharpOnce(paths, logger).catch((e) => {
-    const msg = e instanceof Error ? e.message : String(e);
-    setInstallProgress("failed", msg, 0, msg);
-    logger?.error?.("[依赖] 安装异常:", e);
-    return false;
-  }).finally(() => {
-    sharpInstallPromise = null;
-  });
-  return { accepted: true, message: "已开始安装，请稍候" };
 }
 
 // ===== 昵称记录：控制台会话列表与消息气泡的显示名 =====
@@ -1207,7 +881,7 @@ async function recordInboundMessage(ctx, event) {
     userId,
     userName: resolveDisplayName(ctx, event, userId),
     groupId: scope === "group" ? groupIdOf(event) : "",
-    content: content || "[空消息]",
+    content: 规范换行(content || "[空消息]"),
     msgId: String(event.id || "").trim(),
     refIdx: 提取引用索引(event),
     rankable: 判定计入排行({ scope, eventType, rawContent, content }),
@@ -1277,7 +951,7 @@ function recordOutboundMessage(ctx, 发送目标, content, apiResult, keyboard) 
     userId: isGroup ? "bot" : peerId,
     userName: bot.name || "Bot",
     groupId,
-    content: text,
+    content: 规范换行(text),
     msgId: extractApiMsgId(apiResult),
     refIdx: 提取回执引用索引(apiResult),
     // 把内嵌键盘一起存下来，控制台才能把按钮还原成可点的样子
@@ -2743,20 +2417,11 @@ function registerGfWebui(ctx) {
       res.status(500).json({ code: -1, message: "状态查询失败" });
     }
   });
-  base.post(wrapPath("/sharp-deps/install"), async (_req, res) => {
-    try {
-      const result = await triggerSharpDependencyInstall(sharpDepsPaths(ctx), ctx.logger);
-      res.json({ code: 0, data: result, message: result.message });
-    } catch (e) {
-      ctx.logger?.error?.("[kzt] Sharp 安装触发失败:", e);
-      res.status(500).json({ code: -1, message: "安装触发失败" });
-    }
-  });
   if (base.page) {
     base.page({
       path: "admin",
       title: "kzt 后台",
-      module: path.join("webui", "remote.js").replace(/\\/g, "/"),
+      module: 统一相对路径("webui", "remote.js"),
       kind: "module",
       description: "仪表盘 · 使用排行 · 查看消息（Markdown 渲染 / 可点击按钮）· 登录与安全 · Sharp 依赖（控制台宿主 React 模块）"
     });
@@ -3128,7 +2793,6 @@ async function plugin_init(ctx) {
 }
 
 async function plugin_cleanup(ctx) {
-  cancelSharpDependencyInstall(ctx?.logger);
   // 卸载/重载时主动释放缓存，避免旧实例在宿主还持有引用时把堆带着不释放
   jsonlCache.clear();
   会话缓存.clear();
