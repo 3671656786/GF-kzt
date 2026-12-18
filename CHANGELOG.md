@@ -2,6 +2,10 @@
 
 本插件遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布包见 [Releases](https://github.com/3671656786/GF-kzt/releases)。
 
+## v1.8.5
+
+- `package.json` 的 `homepage` 去掉 `#readme`，直接指向仓库地址。
+
 ## v1.8.4
 
 - 跨平台统一：磁盘路径全部走 `node:path`，虚拟模块路径走 `统一相对路径()` 恒为 `/`；日志与展示文本统一 LF（`规范换行()`）。
