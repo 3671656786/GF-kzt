@@ -2,6 +2,12 @@
 
 本插件遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布包见 [Releases](https://github.com/3671656786/GF-kzt/releases)。
 
+## v1.8.7
+
+- 修复宿主已安装 Sharp 但控制台检测不到：探测路径原来只找 `<dataPath>/runtime-deps`（差两层），改为从 dataPath 上溯两层到数据根，按宿主 `sharp-loader.ts` 的候选顺序检查 `data/runtime-deps` → 数据根 → 项目根 runtime-deps → 插件根。
+- 加载方式从 ESM `import()` 裸导入改为 `createRequire(dir/package.json)` 逐个解析加载，与宿主/星甲一致，能沿 node_modules 链找到宿主共享依赖；失败不缓存，宿主装完后重载即可生效，无需重启宿主。
+- 检测结果显示 Sharp 与 libvips 版本（如 v0.35.5 / libvips 8.18.7），与宿主依赖页口径一致。
+
 ## v1.8.6
 
 - 网页控制台新增 **6 套内置主题**：极光青绿（默认）/ 温暖纸张 / 深海夜航 / 晨雾青竹 / 极简石墨 / 暮色暖橙，在「系统设置 → 外观主题」点选即切换，自动记住选择。
