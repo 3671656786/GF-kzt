@@ -343,6 +343,8 @@ function Xe() {
 function Ze({
   api: a,
   toast: i,
+  主题: 当前主题,
+  on主题: 切主题,
   默认密码: 用初始密码,
   初始密码: 初始密码值,
   on密码已改: 密码已改回调,
@@ -425,7 +427,7 @@ function Ze({
               onScreenChange: (c) => f(c === "chat")
             }
           ) : null,
-          t === "settings" ? /* @__PURE__ */ e(an, { api: a, toast: i, onError: m, 默认密码: 用初始密码, 初始密码: 初始密码值, on密码已改: 密码已改回调 }) : null,
+          t === "settings" ? /* @__PURE__ */ e(an, { api: a, toast: i, onError: m, 主题: 当前主题, on主题: 切主题, 默认密码: 用初始密码, 初始密码: 初始密码值, on密码已改: 密码已改回调 }) : null,
           s ? /* @__PURE__ */ e("div", { className: "err", children: s }) : null
         ]
       }
@@ -1303,6 +1305,8 @@ function an({
   api: a,
   toast: i,
   onError: t,
+  主题: 当前主题,
+  on主题: 切主题,
   默认密码: 用初始密码,
   初始密码: 初始密码值,
   on密码已改: 密码已改回调
@@ -1512,6 +1516,35 @@ function an({
         "任何能打开这个地址的人都能看到全部聊天记录并冒充机器人发消息。请在下方「登录与安全」里改掉它。"
       ] })
     ] }) : null,
+    /* @__PURE__ */ r("div", { className: "panel", style: { marginBottom: 12 }, children: [
+      /* @__PURE__ */ r("div", { className: "row", style: { marginTop: 0, justifyContent: "space-between" }, children: [
+        /* @__PURE__ */ e("h3", { style: { margin: 0 }, children: "外观主题" }),
+        /* @__PURE__ */ e("span", { className: "badge ok", children: "6 套内置" })
+      ] }),
+      /* @__PURE__ */ e("p", { className: "setting-desc", children: "点选即切换，设置保存在本机；桌面、平板、手机均自动适配。" }),
+      /* @__PURE__ */ r("div", { className: "theme-picker", children: [
+        ["aurora", "极光青绿", "青绿玻璃 · 默认"],
+        ["warm-paper", "温暖纸张", "暖白纸 · 森林青绿"],
+        ["deep-sea", "深海夜航", "深蓝灰 · 薄荷青"],
+        ["bamboo", "晨雾青竹", "雾白 · 竹青"],
+        ["graphite", "极简石墨", "冷白 · 靛蓝"],
+        ["sunset", "暮色暖橙", "暖白 · 赤陶橙"]
+      ].map(([k, 名, 描述]) => /* @__PURE__ */ e("button", {
+        key: k,
+        type: "button",
+        className: `theme-opt${当前主题 === k ? " on" : ""}`,
+        "aria-pressed": 当前主题 === k ? "true" : "false",
+        title: `${名} · ${描述}`,
+        onClick: () => void 切主题(k),
+        children: [
+          /* @__PURE__ */ e("span", { className: `theme-dot ${k}` }),
+          /* @__PURE__ */ r("span", { children: [
+            /* @__PURE__ */ e("span", { children: 名 }),
+            /* @__PURE__ */ e("span", { className: "theme-sub", children: 描述 })
+          ] })
+        ]
+      })) })
+    ] }),
     /* @__PURE__ */ r("div", { className: "panel", style: { marginBottom: 12 }, children: [
       /* @__PURE__ */ r("div", { className: "row", style: { marginTop: 0, justifyContent: "space-between" }, children: [
         /* @__PURE__ */ e("h3", { style: { margin: 0 }, children: "消息渲染" }),
@@ -1868,10 +1901,15 @@ function sn() {
     }
   };
 }
+const 主题样式 = '\n/* ===== kzt 主题系统：6 套内置主题（作用域 .kzt-admin[data-theme]，不碰宿主） ===== */\n.kzt-admin[data-theme="aurora"]{--t-bg:radial-gradient(900px 520px at 8% -6%,rgba(45,212,191,.28),transparent 55%),radial-gradient(780px 480px at 96% 4%,rgba(56,189,248,.2),transparent 52%),linear-gradient(155deg,#e0f2fe,#ecfeff 42%,#e0f7f4);--t-surface:#ffffff4d;--t-surface-2:#fff3;--t-solid:#14b8a6cc;--t-text:#1e293b;--t-mute:#64748b;--t-head:#1e293b;--t-border:rgba(255,255,255,.4);--t-accent:#0f766e;--t-accent-2:#0d9488;--t-accsoft:rgba(15,118,110,.12);--t-glass:rgba(255,255,255,.29);--t-glass-2:rgba(255,255,255,.14);--t-chipg:rgba(224,242,254,.75);--t-chipgt:#0369a1;--t-chipr:rgba(255,228,230,.75);--t-chiprt:#be123c;}.kzt-admin[data-theme="warm-paper"]{--t-bg:radial-gradient(900px 520px at 8% -6%,rgba(20,150,110,.10),transparent 55%),linear-gradient(155deg,#faf8f3,#f5f1e8 55%,#eef3ea);--t-surface:#ffffffd9;--t-surface-2:#ffffffb8;--t-solid:#0f766e;--t-text:#292524;--t-mute:#78716c;--t-head:#1c1917;--t-border:#e7e2d8;--t-accent:#0f766e;--t-accent-2:#15803d;--t-accsoft:#e7f4ee;--t-glass:rgba(255,255,255,.72);--t-glass-2:rgba(255,255,255,.5);--t-chipg:#dbeafe;--t-chipgt:#0369a1;--t-chipr:#fee2e2;--t-chiprt:#be123c;}.kzt-admin[data-theme="deep-sea"]{--t-bg:radial-gradient(900px 520px at 8% -6%,rgba(45,212,191,.12),transparent 55%),radial-gradient(780px 480px at 96% 4%,rgba(56,189,248,.08),transparent 52%),linear-gradient(155deg,#0f172a,#111c34 55%,#0b1220);--t-surface:#1e293bcc;--t-surface-2:#1e293b99;--t-solid:#2dd4bf;--t-text:#e2e8f0;--t-mute:#94a3b8;--t-head:#f8fafc;--t-border:rgba(148,163,184,.22);--t-accent:#2dd4bf;--t-accent-2:#22d3ee;--t-accsoft:#134e4a;--t-glass:rgba(30,41,59,.7);--t-glass-2:rgba(30,41,59,.5);--t-chipg:#0c4a6e;--t-chipgt:#7dd3fc;--t-chipr:#4c1d24;--t-chiprt:#fda4af;}.kzt-admin[data-theme="bamboo"]{--t-bg:radial-gradient(900px 520px at 8% -6%,rgba(4,120,87,.10),transparent 55%),linear-gradient(155deg,#f5f9f6,#edf5ef 55%,#e6f2ea);--t-surface:#ffffffdb;--t-surface-2:#ffffffb0;--t-solid:#047857;--t-text:#1c2b24;--t-mute:#5a6f63;--t-head:#14261d;--t-border:#d8e8dd;--t-accent:#047857;--t-accent-2:#059669;--t-accsoft:#e7f6ee;--t-glass:rgba(255,255,255,.7);--t-glass-2:rgba(255,255,255,.48);--t-chipg:#dbeee4;--t-chipgt:#065f46;--t-chipr:#fde8ec;--t-chiprt:#9f1239;}.kzt-admin[data-theme="graphite"]{--t-bg:radial-gradient(900px 520px at 8% -6%,rgba(79,70,229,.08),transparent 55%),linear-gradient(155deg,#fafafa,#f4f4f5 55%,#eeeef2);--t-surface:#ffffffd9;--t-surface-2:#ffffffb5;--t-solid:#4f46e5;--t-text:#18181b;--t-mute:#71717a;--t-head:#09090b;--t-border:#e4e4e7;--t-accent:#4f46e5;--t-accent-2:#6366f1;--t-accsoft:#eef2ff;--t-glass:rgba(255,255,255,.7);--t-glass-2:rgba(255,255,255,.48);--t-chipg:#e0e7ff;--t-chipgt:#4338ca;--t-chipr:#ffe4e6;--t-chiprt:#be123c;}.kzt-admin[data-theme="sunset"]{--t-bg:radial-gradient(900px 520px at 8% -6%,rgba(249,115,22,.12),transparent 55%),linear-gradient(155deg,#fffaf5,#fdf0e6 55%,#fbe9dd);--t-surface:#ffffffdb;--t-surface-2:#ffffffb5;--t-solid:#ea580c;--t-text:#431c07;--t-mute:#8a6250;--t-head:#3b1605;--t-border:#f0dcc9;--t-accent:#c2410c;--t-accent-2:#ea580c;--t-accsoft:#ffedd5;--t-glass:rgba(255,255,255,.7);--t-glass-2:rgba(255,255,255,.48);--t-chipg:#ffedd5;--t-chipgt:#9a3412;--t-chipr:#fee2e2;--t-chiprt:#b91c1c;}\n/* 容器背景与基础文字 */\n.kzt-admin[data-theme]{background:var(--t-bg);color:var(--t-text)}\n.kzt-admin[data-theme] .sidebar{background:var(--t-glass);border-color:var(--t-border);color:var(--t-head)}\n.kzt-admin[data-theme] .brand,.kzt-admin[data-theme] .nav-item:hover,.kzt-admin[data-theme] .page-title{color:var(--t-head)}\n.kzt-admin[data-theme] .brand small,.kzt-admin[data-theme] .nav-label,.kzt-admin[data-theme] .bot-sub,.kzt-admin[data-theme] .stat-card .label,.kzt-admin[data-theme] .rank-id,.kzt-admin[data-theme] .im-pane-sub,.kzt-admin[data-theme] .im-msg-time,.kzt-admin[data-theme] .im-session-time,.kzt-admin[data-theme] .setting-desc,.kzt-admin[data-theme] .status{color:var(--t-mute)}\n.kzt-admin[data-theme] .nav-item{color:var(--t-text)}\n.kzt-admin[data-theme] .nav-item.active{color:var(--t-accent);border-color:var(--t-accent);background:var(--t-accsoft)}\n/* 卡片 / 面板 / 玻璃层 */\n.kzt-admin[data-theme] .stat-card,.kzt-admin[data-theme] .panel,.kzt-admin[data-theme] .im-shell,.kzt-admin[data-theme] .im-list-col,.kzt-admin[data-theme] .im-pane,.kzt-admin[data-theme] .toolbar-glass,.kzt-admin[data-theme] .switch-row,.kzt-admin[data-theme] .status,.kzt-admin[data-theme] .kzt-token-box,.kzt-admin[data-theme] .kzt-update-grid>div,.kzt-admin[data-theme] .kzt-lock-row{background:var(--t-surface);border-color:var(--t-border);color:var(--t-text)}\n.kzt-admin[data-theme] .stat-card:hover{background:var(--t-glass)}\n.kzt-admin[data-theme] .stat-card .value,.kzt-admin[data-theme] .panel h3,.kzt-admin[data-theme] .bot-name,.kzt-admin[data-theme] .rank-nick,.kzt-admin[data-theme] .im-pane-title,.kzt-admin[data-theme] .im-session-title{color:var(--t-head)}\n.kzt-admin[data-theme] .stat-card .hint,.kzt-admin[data-theme] .im-session-preview,.kzt-admin[data-theme] .im-msg-name,.kzt-admin[data-theme] .rank-count,.kzt-admin[data-theme] .kzt-update-grid strong{color:var(--t-mute)}\n/* 强调色 */\n.kzt-admin[data-theme] .stat-card .value,.kzt-admin[data-theme] .rank-count,.kzt-admin[data-theme] .btn-ghost,.kzt-admin[data-theme] .im-back,.kzt-admin[data-theme] .im-reply-cancel,.kzt-admin[data-theme] .kzt-progress-text,.kzt-admin[data-theme] .kzt-token-eye,.kzt-admin[data-theme] .kzt-token-box a,.kzt-admin[data-theme] .kzt-token-input:focus{color:var(--t-accent)}\n.kzt-admin[data-theme] .btn-solid,.kzt-admin[data-theme] .kzt-login-btn,.kzt-admin[data-theme] .kzt-pw-hint-fill,.kzt-admin[data-theme] .im-compose .btn-send{background:var(--t-solid);color:#fff}\n.kzt-admin[data-theme] .badge,.kzt-admin[data-theme] .badge.ok,.kzt-admin[data-theme] .badge.run,.kzt-admin[data-theme] .kzt-rules span.ok{background:var(--t-accsoft);color:var(--t-accent)}\n/* 品牌渐变字随主题 */\n.kzt-admin[data-theme] .brand .mark{background:linear-gradient(120deg,var(--t-accent),var(--t-accent-2));-webkit-background-clip:text;background-clip:text;color:transparent}\n/* 按钮 / 输入 / 分段 */\n.kzt-admin[data-theme] .btn-secondary,.kzt-admin[data-theme] .seg,.kzt-admin[data-theme] .search,.kzt-admin[data-theme] .kzt-select,.kzt-admin[data-theme] .kzt-num,.kzt-admin[data-theme] .kzt-form input,.kzt-admin[data-theme] .kzt-token-input,.kzt-admin[data-theme] .im-compose textarea,.kzt-admin[data-theme] .im-list-head input,.kzt-admin[data-theme] .im-note-edit input,.kzt-admin[data-theme] .pager button{background:var(--t-surface-2);border-color:var(--t-border);color:var(--t-text)}\n.kzt-admin[data-theme] .toolbar label{background:var(--t-glass-2);border-color:var(--t-border);color:var(--t-text)}\n.kzt-admin[data-theme] .seg button.active,.kzt-admin[data-theme] .im-tab.active{background:var(--t-accsoft);color:var(--t-accent)}\n/* 会话 / 消息气泡 */\n.kzt-admin[data-theme] .im-session,.kzt-admin[data-theme] .im-message,.kzt-admin[data-theme] .im-bubble:not(.out){background:var(--t-surface);border-color:var(--t-border);color:var(--t-text)}\n.kzt-admin[data-theme] .im-reply-bar{background:var(--t-accsoft);color:var(--t-text);border-color:var(--t-border)}\n.kzt-admin[data-theme] .im-bubble.md blockquote{background:var(--t-glass-2);color:var(--t-mute)}\n.kzt-admin[data-theme] .chip.group{background:var(--t-chipg);color:var(--t-chipgt)}\n.kzt-admin[data-theme] .chip.private{background:var(--t-chipr);color:var(--t-chiprt)}\n.kzt-admin[data-theme] .im-type.group,.kzt-admin[data-theme] .im-pane-type.group{background:var(--t-chipg);color:var(--t-chipgt)}\n.kzt-admin[data-theme] .im-type.private,.kzt-admin[data-theme] .im-pane-type.private{background:var(--t-chipr);color:var(--t-chiprt)}\n/* 表格 / 开关 / 进度 */\n.kzt-admin[data-theme] .log-table th,.kzt-admin[data-theme] .log-table td,.kzt-admin[data-theme] .content-cell,.kzt-admin[data-theme] .mono{color:var(--t-text)}\n.kzt-admin[data-theme] .log-table td{border-color:var(--t-border)}\n.kzt-admin[data-theme] .switch{background:var(--t-border)}\n.kzt-admin[data-theme] .switch.on{background:var(--t-accent)}\n.kzt-admin[data-theme] .kzt-progress-bar{background:var(--t-border)}\n.kzt-admin[data-theme] .progress>i,.kzt-admin[data-theme] .kzt-progress-bar span{background:linear-gradient(90deg,var(--t-accent),var(--t-accent-2))}\n/* 主题选择器 */\n.kzt-admin .theme-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}\n.kzt-admin .theme-opt{display:flex;align-items:center;gap:10px;padding:12px 12px;border-radius:12px;border:1.5px solid var(--t-border,#e2e8f0);background:var(--t-glass,#ffffff40);color:var(--t-text,#0f172a);cursor:pointer;font:inherit;font-size:13px;font-weight:700;text-align:left;transition:border-color .2s,background .2s,transform .15s;min-width:0;min-height:52px}\n.kzt-admin .theme-opt:hover{border-color:var(--t-accent,#0f766e);transform:translateY(-1px)}\n.kzt-admin .theme-opt.on{border-color:var(--t-accent,#0f766e);background:var(--t-accsoft,#e7f4ee);box-shadow:0 0 0 1px var(--t-accent,#0f766e) inset}\n.kzt-admin .theme-opt>span:last-child{min-width:0;flex:1;display:flex;flex-direction:column}\n.kzt-admin .theme-dot{width:22px;height:22px;border-radius:7px;flex:0 0 22px;border:1px solid rgba(127,127,127,.25)}.kzt-admin .theme-dot.aurora{background:linear-gradient(135deg,#e0f2fe 50%,#0f766e 50%)}.kzt-admin .theme-dot.warm-paper{background:linear-gradient(135deg,#faf8f3 50%,#0f766e 50%)}.kzt-admin .theme-dot.deep-sea{background:linear-gradient(135deg,#0f172a 50%,#2dd4bf 50%)}.kzt-admin .theme-dot.bamboo{background:linear-gradient(135deg,#f5f9f6 50%,#047857 50%)}.kzt-admin .theme-dot.graphite{background:linear-gradient(135deg,#fafafa 50%,#4f46e5 50%)}.kzt-admin .theme-dot.sunset{background:linear-gradient(135deg,#fffaf5 50%,#ea580c 50%)}.kzt-admin .theme-sub{font-size:11px;color:var(--t-mute,#64748b);font-weight:400;margin-top:2px}\n/* 深海夜航 深色硬编码覆盖 */\n.kzt-admin[data-theme="deep-sea"] .nav-item{color:var(--t-text)}\n.kzt-admin[data-theme="deep-sea"] .nav-item.active{background:var(--t-accsoft);color:var(--t-accent)}\n.kzt-admin[data-theme="deep-sea"] .im-msg.out .im-bubble,.kzt-admin[data-theme="deep-sea"] .im-compose .btn-send{color:#fff}\n.kzt-admin[data-theme="deep-sea"] .im-msg.out .im-bubble.md code,.kzt-admin[data-theme="deep-sea"] .im-msg.out .im-btn-chip{color:#fff}\n.kzt-admin[data-theme="deep-sea"] .im-bubble.md .im-mention,.kzt-admin[data-theme="deep-sea"] .im-mention{background:#155e75;color:#7dd3fc}\n.kzt-admin[data-theme="deep-sea"] .kzt-pw-hint,.kzt-admin[data-theme="deep-sea"] .kzt-warn-bar{background:#78350f99;color:#fde68a;border-color:#b45309}\n.kzt-admin[data-theme="deep-sea"] .kzt-pw-hint-code{background:#451a03;color:#fcd34d;border-color:#b45309}\n/* 多端适配：平板/手机下把固定玻璃 tabbar 与卡片跟随主题 */\n@media(max-width:820px){\n  .kzt-admin[data-theme] .mobile-tabbar{background:var(--t-glass);border-color:var(--t-border);box-shadow:0 12px 32px #00000040}\n  .kzt-admin[data-theme] .mobile-tab{color:var(--t-mute)}\n  .kzt-admin[data-theme] .mobile-tab.active{color:var(--t-accent);background:var(--t-accsoft);border-color:var(--t-accent)}\n  .kzt-admin[data-theme] .im-session,.kzt-admin[data-theme] .stat-card,.kzt-admin[data-theme] .panel{background:var(--t-surface);border-color:var(--t-border)}\n  .kzt-admin[data-theme] .im-compose textarea{background:var(--t-surface-2);color:var(--t-text);border-color:var(--t-border)}\n}\n@media(max-width:480px){\n  .kzt-admin[data-theme] .theme-picker{grid-template-columns:minmax(0,1fr)}\n}\n';
+
 function cn(a) {
-  on(rn + 额外样式);
+  on(rn + 额外样式 + 主题样式);
   const 接口 = je(() => We(a.apiBase, a.fetch), [a.apiBase, a.fetch]), { node: t, toast: o } = sn();
   const [状态, 设状态] = k(null), [需登录, 设需登录] = k(!1);
+  // 主题：6 套内置，localStorage 持久化，作用域 .kzt-admin[data-theme]
+  const [主题, 设主题] = k(() => { try { return localStorage.getItem("kzt-theme") || "aurora"; } catch { return "aurora"; } });
+  M(() => { try { localStorage.setItem("kzt-theme", 主题); } catch {} }, [主题]);
   const 刷新状态 = H(async () => {
     try {
       const s = await 接口.get("/auth/status");
@@ -1903,6 +1941,8 @@ function cn(a) {
     主体 = /* @__PURE__ */ e(Ze, {
       api: 接口,
       toast: o,
+      主题: 主题,
+      on主题: 设主题,
       默认密码: !!状态.默认密码,
       初始密码: String(状态.初始密码 || ""),
       on密码已改: async () => {
@@ -1916,7 +1956,7 @@ function cn(a) {
         存令牌(""), 设状态((s) => ({ ...(s || {}), 已登录: !1 })), 设需登录(!0), o("已退出登录");
       }
     });
-  return /* @__PURE__ */ r("div", { className: "kzt-admin", style: { position: "relative", height: "100%", minHeight: "100%" }, children: [主体, t] });
+  return /* @__PURE__ */ r("div", { className: "kzt-admin", "data-theme": 主题, style: { position: "relative", height: "100%", minHeight: "100%" }, children: [主体, t] });
 }
 
 export {

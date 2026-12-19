@@ -1,6 +1,6 @@
 # kzt · QQ 官方机器人网页控制台
 
-![版本](https://img.shields.io/badge/version-1.8.5-blue.svg)
+![版本](https://img.shields.io/badge/version-1.8.6-blue.svg)
 ![框架](https://img.shields.io/badge/框架-咔咔珂%20kakake-0f766e.svg)
 ![平台](https://img.shields.io/badge/platform-QQ%20Official%20Bot-green.svg)
 ![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)
@@ -104,6 +104,7 @@ git clone https://github.com/3671656786/GF-kzt.git kakake/plugins/GF-kzt
 群聊会话标题旁点「备注」可写 ≤40 字备注，会话列表和聊天页都会显示；留空保存即清除。备注存在插件数据目录 `chat-notes.json`。
 
 ### 系统设置
+- **外观主题**：6 套内置（极光青绿 / 温暖纸张 / 深海夜航 / 晨雾青竹 / 极简石墨 / 暮色暖橙），点选即切换并记住；桌面/平板/手机自动适配
 - **消息渲染**：实时渲染 Markdown / 内嵌按钮可点击，默认开启
 - **消息记录保留**：默认**永久保留**；可选 7 / 30 / 90 / 180 / 365 天或自定义天数。
   设了天数后，超出范围的日志文件在写入新消息时自动删除（每小时最多清理一次），也可「立即清理过期记录」；
