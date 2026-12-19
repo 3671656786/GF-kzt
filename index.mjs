@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
-import { pathToFileURL as pathToFileURL$1 } from 'node:url';
+import { createRequire } from 'node:module';
 import {
   仓库 as 更新仓库,
   插件ID as 更新插件ID,
@@ -331,73 +331,64 @@ async function upload(input) {
 // ===== Sharp：只做检测；安装交给宿主，避免 npm/cmd/taskkill 等平台耦合 =====
 const SHARP_RUNTIME_DEPS_DIR = "runtime-deps";
 let sharpModule = null;
+let sharpLoadInfo = null;
 let searchPaths = [];
-function resolveSharpRuntimeDepsDir(dataDir) {
+
+/** 数据根 = dataPath 上溯两层（dataPath 形如 data/<账号>/<插件ID>）；宿主把共享依赖装在 data/runtime-deps */
+function 推数据根(dataDir) {
   const base = String(dataDir || "").trim();
-  return path.join(path.resolve(base || "."), SHARP_RUNTIME_DEPS_DIR);
+  if (!base) return "";
+  try {
+    return path.resolve(base, "..", "..");
+  } catch {
+    return "";
+  }
+}
+function resolveSharpRuntimeDepsDir(dataDir) {
+  const root = 推数据根(dataDir);
+  return root ? path.join(root, SHARP_RUNTIME_DEPS_DIR) : "";
 }
 function resolveSharpInstallDir(paths) {
-  const dataDir = String(paths.dataDir || "").trim();
-  if (dataDir) return resolveSharpRuntimeDepsDir(dataDir);
-  return path.resolve(String(paths.pluginDir || "").trim() || ".");
+  return resolveSharpRuntimeDepsDir(paths.dataDir);
 }
-function configureSharpRuntimePaths(paths) {
+export function configureSharpRuntimePaths(paths) {
   const dataDir = String(paths.dataDir || "").trim();
-  const pluginDir = String(paths.pluginDir || "").trim();
-  const next = [];
-  if (dataDir) next.push(resolveSharpRuntimeDepsDir(dataDir));
-  if (pluginDir) next.push(path.resolve(pluginDir));
-  searchPaths = next;
+  const pluginDir = String(paths.pluginPath || "").trim();
+  const 数据根 = 推数据根(dataDir);
+  const 插件根 = path.resolve(pluginDir || ".");
+  // 与宿主 src/tools/sharp-loader.ts 的 sharpSearchDirs() 对齐：共享目录 → 数据根 → 项目根 → 插件根 runtime-deps
+  const next = [
+    resolveSharpRuntimeDepsDir(dataDir),
+    数据根,
+    path.resolve(插件根, "..", "..", SHARP_RUNTIME_DEPS_DIR),
+    插件根,
+  ].filter(Boolean);
+  searchPaths = [...new Set(next)];
+}
+
+/** 用 createRequire 从目录解析并加载：能正确沿 node_modules 链找到宿主装的 sharp */
+function requireSharpFrom(dir) {
+  const req = createRequire(path.join(dir || path.resolve("."), "package.json"));
+  return req("sharp");
+}
+function sharpEntryAt(dir) {
+  try {
+    const req = createRequire(path.join(dir, "package.json"));
+    return req.resolve("sharp");
+  } catch {
+    return "";
+  }
+}
+/** 供测试/诊断：返回当前 Sharp 探测候选目录（只读） */
+export function sharp探测候选() {
+  return [...searchPaths];
+}
+export function 推数据根ForTest(dataDir) {
+  return 推数据根(dataDir);
 }
 function fileExists(p) {
   try {
     return fs.existsSync(p);
-  } catch {
-    return false;
-  }
-}
-function sharpEntryCandidates(baseDir) {
-  const root = path.join(baseDir, "node_modules", "sharp");
-  return [path.join(root, "lib", "index.js"), path.join(root, "lib", "sharp.js")];
-}
-async function importSharpFromDir(baseDir) {
-  for (const entry of sharpEntryCandidates(baseDir)) {
-    if (!fileExists(entry)) continue;
-    try {
-      const mod = await import(pathToFileURL$1(entry).href);
-      const factory = mod.default ?? mod;
-      if (typeof factory === "function") return factory;
-    } catch {
-    }
-  }
-  return null;
-}
-function resetSharpModuleCache() {
-  sharpModule = null;
-}
-async function loadSharp() {
-  if (sharpModule) return sharpModule;
-  for (const dir of searchPaths) {
-    const loaded = await importSharpFromDir(dir);
-    if (loaded) {
-      sharpModule = loaded;
-      return loaded;
-    }
-  }
-  const mod = await import('sharp');
-  sharpModule = mod.default ?? mod;
-  return sharpModule;
-}
-async function probeSharpAvailable(timeoutMs = 8e3) {
-  try {
-    return await Promise.race([
-      (async () => {
-        const sharp = await loadSharp();
-        await sharp({ create: { width: 2, height: 2, channels: 3, background: "#000" } }).png().toBuffer();
-        return true;
-      })(),
-      new Promise((resolve) => setTimeout(() => resolve(false), timeoutMs))
-    ]);
   } catch {
     return false;
   }
@@ -408,11 +399,76 @@ function isSharpPackagePresentAt(baseDir) {
   return fileExists(path.join(dir, "node_modules", "sharp", "package.json"));
 }
 function isSharpPackagePresent(paths) {
-  for (const dir of [resolveSharpInstallDir(paths), ...searchPaths]) {
-    if (dir && isSharpPackagePresentAt(dir)) return true;
+  const dirs = [resolveSharpInstallDir(paths), ...searchPaths, ...(paths.pluginDir ? [path.resolve(paths.pluginDir)] : [])];
+  return dirs.some((d) => d && isSharpPackagePresentAt(d));
+}
+function installedSharpVersionAt(dir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, "node_modules", "sharp", "package.json"), "utf8")).version || "";
+  } catch {
+    return "";
   }
-  const pluginDir = String(paths.pluginDir || "").trim();
-  return !!pluginDir && isSharpPackagePresentAt(pluginDir);
+}
+function resetSharpModuleCache() {
+  sharpModule = null;
+  sharpLoadInfo = null;
+}
+async function loadSharp() {
+  if (sharpModule) return sharpModule;
+  let lastError = "";
+  // 只加载"确实有包"的目录，避免误命中别处的半成品；候选顺序与宿主一致
+  for (const dir of searchPaths) {
+    if (!isSharpPackagePresentAt(dir)) continue;
+    const entry = sharpEntryAt(dir);
+    if (!entry || !fileExists(entry)) continue;
+    try {
+      const mod = requireSharpFrom(dir);
+      const factory = mod && (mod.default || mod);
+      if (typeof factory === "function") {
+        sharpModule = factory;
+        const versions = factory.versions || {};
+        sharpLoadInfo = {
+          from: dir,
+          version: versions.sharp || installedSharpVersionAt(dir) || "未知",
+          vips: versions.vips || "未知",
+        };
+        return sharpModule;
+      }
+      lastError = "sharp 入口不是可调用的模块导出";
+    } catch (e) {
+      lastError = e && e.message ? e.message : String(e);
+    }
+  }
+  // 兜底：让 Node 沿 node_modules 链自行解析（可能命中被提升到别处的副本）
+  try {
+    const mod = await import("sharp");
+    const factory = mod && (mod.default || mod);
+    if (typeof factory === "function") {
+      sharpModule = factory;
+      sharpLoadInfo = { from: "node 解析", version: (factory.versions || {}).sharp || "未知", vips: (factory.versions || {}).vips || "未知" };
+      return sharpModule;
+    }
+  } catch (e) {
+    lastError = lastError || (e && e.message ? e.message : String(e));
+  }
+  // 失败不缓存：下次调用（宿主装完后）可立即重试，无需重启
+  sharpLoadInfo = { from: "", version: "", vips: "", error: lastError || "未找到可用的 sharp 包" };
+  return null;
+}
+async function probeSharpAvailable(timeoutMs = 8e3) {
+  try {
+    return await Promise.race([
+      (async () => {
+        const sharp = await loadSharp();
+        if (!sharp) return false;
+        await sharp({ create: { width: 2, height: 2, channels: 3, background: "#000" } }).png().toBuffer();
+        return true;
+      })(),
+      new Promise((resolve) => setTimeout(() => resolve(false), timeoutMs))
+    ]);
+  } catch {
+    return false;
+  }
 }
 function detectLinuxLibc() {
   if (process.platform !== "linux") return "";
@@ -452,7 +508,13 @@ async function getSharpDependencyStatus(paths) {
     installDir: resolveSharpInstallDir(paths),
     pluginDir: path.resolve(String(paths.pluginDir || "").trim() || "."),
     dataDir: String(paths.dataDir || "").trim(),
-    message,
+    message: available && sharpLoadInfo && sharpLoadInfo.version !== "未知"
+      ? `Sharp 已就绪 v${sharpLoadInfo.version}（libvips ${sharpLoadInfo.vips}）`
+      : message,
+    sharpVersion: sharpLoadInfo && sharpLoadInfo.version || "",
+    vips: sharpLoadInfo && sharpLoadInfo.vips || "",
+    sharpFrom: sharpLoadInfo && sharpLoadInfo.from || "",
+    sharpError: sharpLoadInfo && sharpLoadInfo.error || "",
     phase: available ? "success" : "idle",
     detail: "",
     percent: available ? 100 : 0,
